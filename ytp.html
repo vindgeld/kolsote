@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>YouTube Playlist Player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#021526;
+  --panel:#0a2540;
+  --panel-2:#0f3156;
+  --line:#1c4166;
+  --text:#e8f1fa;
+  --muted:#8aa6c4;
+  --accent:#5ee0c8;
+  --accent-ink:#032a24;
+  --danger:#ff8a8a;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{color-scheme:dark}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  line-height:1.4;
+  min-height:100vh;
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app{
+  width:min(880px,100% - 2rem);
+  margin:0 auto;
+  padding:1rem 0 2.5rem;
+  display:grid;
+  gap:1rem;
+}
+
+/* ---------- Player ---------- */
+.frame{
+  width:100%;
+  aspect-ratio:16/9;
+  background:#000;
+  border-radius:var(--radius);
+  overflow:hidden;
+  border:1px solid var(--line);
+}
+.frame iframe{width:100%;height:100%;display:block}
+
+.now{margin-top:.9rem;display:flex;flex-direction:column;gap:.75rem}
+.now-title{
+  margin:0;
+  font-size:clamp(1.05rem,2.6vw,1.45rem);
+  font-weight:800;
+  letter-spacing:-.01em;
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.controls{display:flex;align-items:center;gap:.4rem;flex-wrap:wrap}
+.ctl{
+  width:44px;height:44px;
+  display:grid;place-items:center;
+  border-radius:50%;
+  border:1px solid var(--line);
+  background:var(--panel);
+  transition:background .15s,border-color .15s;
+}
+.ctl:hover{background:var(--panel-2)}
+.ctl svg{width:20px;height:20px;fill:currentColor}
+.ctl.main{width:56px;height:56px;background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.ctl.main:hover{background:#7ff0da}
+.ctl.main svg{width:26px;height:26px}
+.ctl .i-pause{display:none}
+.ctl[data-playing="true"] .i-play{display:none}
+.ctl[data-playing="true"] .i-pause{display:block}
+.ctl.toggle[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:var(--panel-2)}
+.spacer{flex:1}
+.repeat-one{display:none;font-size:.6rem;font-weight:800;position:absolute;margin-top:1px}
+.ctl.rep{position:relative}
+.ctl.rep[data-mode="one"] .repeat-one{display:block}
+
+/* ---------- Tabs ---------- */
+.tabs-card{
+  background:var(--panel);
+  border:1px solid var(--line);
+  border-radius:var(--radius);
+  min-width:0;
+  overflow:hidden;
+}
+.tablist{display:flex;border-bottom:1px solid var(--line)}
+.tab{
+  flex:1;
+  display:flex;align-items:center;justify-content:center;gap:.5rem;
+  padding:.9rem .5rem;
+  background:transparent;border:none;
+  border-bottom:2px solid transparent;
+  margin-bottom:-1px;
+  color:var(--muted);
+  font-weight:700;
+}
+.tab:hover{color:var(--text)}
+.tab[aria-selected="true"]{color:var(--text);border-bottom-color:var(--accent)}
+.badge{
+  min-width:1.5rem;padding:0 .4rem;
+  border-radius:999px;
+  background:var(--panel-2);color:var(--muted);
+  font-size:.75rem;font-weight:700;line-height:1.5;
+}
+.tab[aria-selected="true"] .badge{background:var(--accent);color:var(--accent-ink)}
+.tabpanel{padding:1rem}
+
+/* ---------- Search form ---------- */
+.search{display:flex;gap:.5rem}
+.search input{
+  flex:1;min-width:0;
+  padding:.7rem .85rem;
+  background:var(--bg);
+  border:1px solid var(--line);
+  border-radius:10px;
+  -webkit-appearance:none;appearance:none;
+}
+.search input::placeholder{color:var(--muted)}
+.search input:focus{border-color:var(--accent);outline:none}
+.search button{
+  padding:.7rem 1.1rem;
+  border:none;border-radius:10px;
+  background:var(--accent);color:var(--accent-ink);
+  font-weight:700;
+}
+.search button:disabled{opacity:.55;cursor:progress}
+.status{min-height:1.3rem;margin:.5rem 0 .25rem;font-size:.85rem;color:var(--muted)}
+.status.error{color:var(--danger)}
+
+.more{
+  display:block;width:100%;margin-top:.5rem;
+  padding:.65rem;
+  background:transparent;border:1px solid var(--line);border-radius:10px;
+  font-weight:600;color:var(--muted);
+}
+.more:hover:not(:disabled){background:var(--panel-2);color:var(--text)}
+.more:disabled{opacity:.55;cursor:progress}
+
+/* ---------- Lists ---------- */
+.list{
+  list-style:none;margin:0;padding:0;
+  max-height:min(58vh,540px);
+  overflow-y:auto;
+  scroll-behavior:smooth;
+  scrollbar-color:var(--line) transparent;
+}
+.item{display:flex;align-items:center;gap:.25rem;border-radius:10px;position:relative}
+.item + .item{margin-top:2px}
+.track{
+  flex:1;min-width:0;
+  display:flex;align-items:center;gap:.7rem;
+  padding:.4rem;
+  background:transparent;border:none;border-radius:10px;
+  text-align:left;
+}
+.track:hover{background:var(--panel-2)}
+.item.active .track{background:var(--panel-2)}
+.item.active::before{
+  content:"";position:absolute;left:-.5rem;top:20%;bottom:20%;
+  width:3px;border-radius:3px;background:var(--accent);
+}
+.thumb{position:relative;width:96px;aspect-ratio:16/9;flex:none;border-radius:8px;overflow:hidden;background:#000}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.eq{
+  position:absolute;inset:0;
+  display:none;align-items:flex-end;justify-content:center;gap:3px;
+  padding-bottom:6px;
+  background:rgba(2,21,38,.6);
+}
+.item.active .eq{display:flex}
+.eq i{width:4px;height:4px;background:var(--accent);border-radius:1px;animation:eq .9s ease-in-out infinite;animation-play-state:paused}
+.eq i:nth-child(2){animation-delay:-.3s}
+.eq i:nth-child(3){animation-delay:-.6s}
+.is-playing .item.active .eq i{animation-play-state:running}
+@keyframes eq{0%,100%{height:4px}50%{height:20px}}
+.meta{min-width:0;display:flex;flex-direction:column;gap:.15rem}
+.title{font-size:.88rem;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.channel{font-size:.75rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.remove,.copy{
+  flex:none;width:34px;height:34px;
+  display:grid;place-items:center;
+  border:none;border-radius:50%;
+  background:transparent;color:var(--muted);
+}
+.remove:hover{background:rgba(255,138,138,.15);color:var(--danger)}
+.copy:hover{background:rgba(94,224,200,.15);color:var(--accent)}
+.copy.done{color:var(--accent)}
+.copy .i-check{display:none}
+.copy.done .i-check{display:block}
+.copy.done .i-copy{display:none}
+.remove svg,.copy svg{width:16px;height:16px;fill:currentColor}
+
+.add-btn{
+  flex:none;
+  display:flex;align-items:center;gap:.35rem;
+  height:34px;padding:0 .6rem;margin-right:.15rem;
+  background:transparent;
+  border:1px solid var(--accent);border-radius:999px;
+  color:var(--accent);font-size:.8rem;font-weight:700;
+}
+.add-btn svg{width:16px;height:16px;fill:currentColor}
+.add-btn:hover:not(:disabled){background:rgba(94,224,200,.15)}
+.add-btn:disabled{border-color:var(--line);color:var(--muted);cursor:default}
+.add-btn .i-check{display:none}
+.add-btn:disabled .i-check{display:block}
+.add-btn:disabled .i-plus{display:none}
+.add-label{display:none}
+@media (min-width:520px){ .add-label{display:inline} }
+@media (max-width:519px){ .add-btn{width:34px;padding:0;justify-content:center;margin-right:.1rem} .thumb{width:84px} }
+
+.empty{padding:1.5rem .5rem;text-align:center;color:var(--muted);font-size:.9rem}
+
+/* ---------- Dialog konfirmasi ---------- */
+dialog{
+  width:min(400px,calc(100vw - 2rem));
+  padding:1.25rem;
+  background:var(--panel);color:var(--text);
+  border:1px solid var(--line);border-radius:var(--radius);
+}
+dialog::backdrop{background:rgba(2,21,38,.75)}
+dialog h2{margin:0 0 .5rem;font-size:1.15rem;font-weight:800}
+dialog p{
+  margin:0 0 1.1rem;color:var(--muted);font-size:.9rem;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+}
+.dialog-actions{display:flex;justify-content:flex-end;gap:.5rem}
+.dialog-actions button{padding:.65rem 1.1rem;border-radius:10px;font-weight:700;border:1px solid var(--line)}
+.btn-ghost{background:transparent}
+.btn-ghost:hover{background:var(--panel-2)}
+.btn-danger{background:var(--danger);border-color:var(--danger)!important;color:#3a0b0b}
+.btn-danger:hover{background:#ffa3a3}
+
+/* ---------- Sinkronisasi ---------- */
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:.75rem}
+.brand{font-weight:800;font-size:1.05rem;letter-spacing:-.01em}
+.chip{
+  display:flex;align-items:center;gap:.5rem;
+  padding:.4rem .85rem;
+  background:var(--panel);border:1px solid var(--line);border-radius:999px;
+  font-size:.8rem;color:var(--muted);
+}
+.chip:hover{background:var(--panel-2);color:var(--text)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.chip[data-state="ok"] .dot{background:var(--accent)}
+.chip[data-state="error"] .dot{background:var(--danger)}
+.chip[data-state="offline"] .dot{background:#f2c94c}
+.chip[data-state="syncing"] .dot{background:var(--accent);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+
+#sync-dialog{width:min(440px,calc(100vw - 2rem));max-height:calc(100vh - 2rem);overflow:auto}
+.hint{margin:0 0 1rem;color:var(--muted);font-size:.85rem}
+.field{display:block;margin-bottom:.8rem;font-size:.8rem;color:var(--muted)}
+.field input,.field select{
+  display:block;width:100%;margin-top:.3rem;
+  padding:.65rem .8rem;
+  background:var(--bg);color:var(--text);
+  border:1px solid var(--line);border-radius:10px;
+  font-size:.9rem;
+}
+.field input:focus,.field select:focus{border-color:var(--accent);outline:none}
+.sd-status{min-height:1.2rem;margin-bottom:.8rem;font-size:.85rem;color:var(--muted)}
+.sd-status.error{color:var(--danger)}
+.sd-backup{display:flex;flex-wrap:wrap;gap:.5rem;margin-bottom:1rem;padding-top:.8rem;border-top:1px solid var(--line)}
+.sd-backup button{
+  flex:1 1 30%;padding:.55rem;border-radius:10px;
+  background:transparent;border:1px solid var(--line);
+  font-size:.85rem;font-weight:600;
+}
+.sd-backup button:hover{background:var(--panel-2)}
+.dialog-actions{flex-wrap:wrap}
+#sd-link{flex-basis:100%}
+.btn-primary{background:var(--accent);border-color:var(--accent)!important;color:var(--accent-ink)}
+.btn-primary:hover:not(:disabled){background:#7ff0da}
+.btn-primary:disabled{opacity:.6;cursor:progress}
+.dialog-actions .push-left{margin-right:auto}
+
+/* ---------- Toast ---------- */
+.toast{
+  position:fixed;left:50%;bottom:1rem;
+  transform:translate(-50%,150%);
+  background:var(--panel-2);border:1px solid var(--line);
+  padding:.65rem 1rem;border-radius:12px;
+  font-size:.9rem;
+  transition:transform .25s ease;
+  max-width:calc(100vw - 2rem);
+  z-index:10;
+}
+.toast.show{transform:translate(-50%,0)}
+
+@media (prefers-reduced-motion:reduce){
+  *{transition:none!important;scroll-behavior:auto!important}
+  .eq i{animation:none!important;height:12px!important}
+  .dot{animation:none!important}
+}
+</style>
+</head>
+<body>
+<main class="app" id="app">
+
+  <header class="topbar">
+    <span class="brand">Playlist</span>
+    <button type="button" class="chip" id="sync-chip" data-state="off" aria-label="Pengaturan sinkronisasi">
+      <span class="dot" aria-hidden="true"></span><span id="sync-label">Sinkron mati</span>
+    </button>
+  </header>
+
+  <section aria-label="Pemutar">
+    <div class="frame"><div id="player"></div></div>
+
+    <div class="now">
+      <h1 class="now-title" id="now-title">Siap memutar</h1>
+      <div class="controls">
+        <button class="ctl" id="btn-prev" aria-label="Sebelumnya" title="Sebelumnya">
+          <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zM9.5 12 18 18V6z"/></svg>
+        </button>
+        <button class="ctl main" id="btn-play" aria-label="Putar atau jeda" data-playing="false" title="Putar / jeda">
+          <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <svg class="i-pause" viewBox="0 0 24 24"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
+        </button>
+        <button class="ctl" id="btn-next" aria-label="Berikutnya" title="Berikutnya">
+          <svg viewBox="0 0 24 24"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+        </button>
+        <span class="spacer"></span>
+        <button class="ctl toggle" id="btn-shuffle" aria-pressed="false" aria-label="Acak" title="Acak">
+          <svg viewBox="0 0 24 24"><path d="M10.6 9.2 5.4 4 4 5.4l5.2 5.2zM14.5 4l2.05 2.05L4 18.6 5.4 20 17.95 7.45 20 9.5V4zm.5 9.8-1.4 1.4 3.35 3.35L14.5 20H20v-5.5l-2.05 2.05z"/></svg>
+        </button>
+        <button class="ctl toggle rep" id="btn-repeat" aria-pressed="false" data-mode="off" aria-label="Ulangi: mati" title="Ulangi">
+          <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z"/></svg>
+          <span class="repeat-one">1</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="tabs-card" aria-label="Playlist dan pencarian">
+    <div class="tablist" role="tablist" aria-label="Menu">
+      <button class="tab" role="tab" id="tab-playlist" aria-controls="panel-playlist" aria-selected="true">
+        Playlist <span class="badge" id="count">0</span>
+      </button>
+      <button class="tab" role="tab" id="tab-search" aria-controls="panel-search" aria-selected="false" tabindex="-1">
+        Cari video
+      </button>
+    </div>
+
+    <!-- Tab 1: playlist tersimpan -->
+    <div class="tabpanel" role="tabpanel" id="panel-playlist" aria-labelledby="tab-playlist">
+      <ul class="list" id="playlist-items"></ul>
+    </div>
+
+    <!-- Tab 2: pencarian -->
+    <div class="tabpanel" role="tabpanel" id="panel-search" aria-labelledby="tab-search" hidden>
+      <form class="search" id="search-form" role="search">
+        <input type="search" id="search-input" placeholder="Cari video atau tempel link YouTube" aria-label="Cari video di YouTube" autocomplete="off" enterkeyhint="search">
+        <button type="submit" id="search-btn">Cari</button>
+      </form>
+      <div class="status" id="search-status" role="status" aria-live="polite"></div>
+      <ul class="list" id="results"></ul>
+      <button type="button" class="more" id="more-btn" hidden>Muat lebih banyak</button>
+    </div>
+  </section>
+
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"><span id="toast-text"></span></div>
+
+<dialog id="confirm-dialog" aria-labelledby="cd-title" aria-describedby="cd-text">
+  <h2 id="cd-title">Hapus dari playlist?</h2>
+  <p id="cd-text"></p>
+  <div class="dialog-actions">
+    <button type="button" class="btn-ghost" id="cd-cancel" autofocus>Batal</button>
+    <button type="button" class="btn-danger" id="cd-ok">Hapus</button>
+  </div>
+</dialog>
+
+<dialog id="sync-dialog" aria-labelledby="sd-title">
+  <h2 id="sd-title">Sinkronisasi JSONBin</h2>
+  <div class="hint">Playlist disimpan di bin pribadimu supaya bisa dibuka di perangkat lain. Bin ID dan key hanya disimpan di perangkat ini.</div>
+
+  <label class="field">Bin ID
+    <input type="text" id="sd-bin" autocomplete="off" spellcheck="false" placeholder="mis. 66a1b2c3d4e5f6a7b8c9d0e1">
+  </label>
+  <label class="field">Key
+    <input type="password" id="sd-key" autocomplete="off" spellcheck="false" placeholder="Access Key">
+  </label>
+  <label class="field">Jenis key
+    <select id="sd-type">
+      <option value="access">Access Key (disarankan)</option>
+      <option value="master">Master Key</option>
+    </select>
+  </label>
+
+  <div class="sd-status" id="sd-status" role="status" aria-live="polite"></div>
+
+  <div class="sd-backup">
+    <button type="button" id="sd-export">Ekspor JSON</button>
+    <button type="button" id="sd-import">Impor JSON</button>
+    <button type="button" id="sd-link" title="Buka link ini di perangkat lain untuk langsung tersambung">Salin link setup</button>
+    <input type="file" id="sd-file" accept="application/json,.json" hidden>
+  </div>
+
+  <div class="dialog-actions">
+    <button type="button" class="btn-ghost push-left" id="sd-disconnect">Putuskan</button>
+    <button type="button" class="btn-ghost" id="sd-close">Tutup</button>
+    <button type="button" class="btn-primary" id="sd-save">Simpan &amp; sinkron</button>
+  </div>
+</dialog>
+
+<script>
+/* ============ Konfigurasi ============ */
+const apiKey = "AIzaSyBpqAtBCDPMTIfvqA_5w6enWzuceVijFdU"; // dibiarkan sesuai permintaan
+/* Opsional: isi agar semua perangkat otomatis tersambung tanpa mengetik apa pun.
+   PAKAI ACCESS KEY (izin Read + Update saja), JANGAN Master Key.
+   Catatan: nilai ini akan terlihat publik jika file di-upload ke repo publik. */
+const DEFAULT_SYNC = { binId:"6b164c669ae09061bb9cc864", key:"$2a$10$4XrPuegLe.yb4WsFpkXneetGeSp.ZMyg4GIUtexCmdr5uAKu.H1.y", keyType:"access" };
+const DEFAULT_VIDEO = "WmSa8T8OrHA";
+const ID_RE = /^[\w-]{11}$/;
+
+/* ============ State ============ */
+let player = null;
+let playerReady = false;
+let playlist = loadPlaylist();
+let deleted = loadDeleted();   // penanda video yang dihapus: [{id, t}] (agar tidak muncul lagi dari perangkat lain)
+let current = -1;          // index lagu aktif di playlist (-1 = bukan dari playlist)
+let playingId = null;      // id video yang sedang diputar (playlist atau hasil cari)
+let shuffle = false;
+let repeatMode = "off";    // off | all | one
+let errorStreak = 0;
+let toastTimer = null;
+let pendingRemoveId = null;
+
+// pencarian
+let results = [];
+let nextToken = null;
+let lastQuery = "";
+let searching = false;
+
+/* ============ Elemen ============ */
+const $ = id => document.getElementById(id);
+const appEl = $("app"), listEl = $("playlist-items"), resultsEl = $("results"),
+      countEl = $("count"), nowTitle = $("now-title"), playBtn = $("btn-play"),
+      toastEl = $("toast"), toastText = $("toast-text"),
+      searchForm = $("search-form"), searchInput = $("search-input"),
+      searchBtn = $("search-btn"), searchStatus = $("search-status"), moreBtn = $("more-btn");
+
+/* ============ Storage aman ============ */
+function loadPlaylist(){
+  try{
+    const raw = JSON.parse(localStorage.getItem("playlist"));
+    if(!Array.isArray(raw)) return [];
+    const valid = raw.filter(x => x && typeof x.id === "string" && ID_RE.test(x.id) && typeof x.title === "string");
+    const now = Date.now();
+    // data lama belum punya addedAt: beri nilai berurutan agar urutan tetap sama
+    return valid.map((x, i) => ({
+      id:x.id, title:x.title,
+      addedAt: typeof x.addedAt === "number" ? x.addedAt : now - (valid.length - i)
+    }));
+  }catch(e){ return []; }
+}
+function savePlaylist(){ try{ localStorage.setItem("playlist", JSON.stringify(playlist)); }catch(e){} }
+function loadDeleted(){
+  try{
+    const raw = JSON.parse(localStorage.getItem("ytp_deleted"));
+    return Array.isArray(raw) ? raw.filter(x => x && ID_RE.test(x.id || "") && typeof x.t === "number") : [];
+  }catch(e){ return []; }
+}
+function saveDeleted(){ try{ localStorage.setItem("ytp_deleted", JSON.stringify(deleted)); }catch(e){} }
+function markChanged(){ savePlaylist(); saveDeleted(); render(); schedulePush(); }
+function saveLast(id){ try{ localStorage.setItem("ytp_last", id); }catch(e){} }
+function loadLast(){ try{ return localStorage.getItem("ytp_last"); }catch(e){ return null; } }
+
+/* ============ YouTube IFrame API ============ */
+function onYouTubeIframeAPIReady(){
+  const last = loadLast();
+  let startId = DEFAULT_VIDEO;
+  const idx = playlist.findIndex(t => t.id === last);
+  if(idx >= 0){ current = idx; startId = playlist[idx].id; }
+  else if(playlist.length){ current = 0; startId = playlist[0].id; }
+  playingId = startId;
+
+  player = new YT.Player("player", {
+    height:"100%", width:"100%",
+    videoId:startId,
+    playerVars:{ modestbranding:1, playsinline:1, rel:0 },
+    events:{ onReady:onPlayerReady, onStateChange:onPlayerStateChange, onError:onPlayerError }
+  });
+  render();
+}
+function onPlayerReady(){
+  playerReady = true;
+  if(current >= 0) setNow(playlist[current].title);
+}
+function onPlayerStateChange(e){
+  const S = YT.PlayerState;
+  const playing = e.data === S.PLAYING;
+  appEl.classList.toggle("is-playing", playing);
+  playBtn.dataset.playing = String(playing);
+  if(playing) errorStreak = 0;
+
+  if((e.data === S.PLAYING || e.data === S.CUED) && current === -1 && playingId === DEFAULT_VIDEO){
+    try{ const t = player.getVideoData().title; if(t) setNow(t); }catch(_){}
+  }
+  if(e.data === S.ENDED){
+    if(repeatMode === "one"){ player.seekTo(0); player.playVideo(); }
+    else goNext(true);
+  }
+}
+function onPlayerError(){
+  errorStreak++;
+  showToast("Video ini tidak bisa diputar.");
+  if(playlist.length && errorStreak < playlist.length){
+    setTimeout(() => goNext(true), 1200);
+  }
+}
+
+/* ============ Kontrol pemutaran ============ */
+function playVideo(id, title){
+  if(!playerReady){ showToast("Pemutar belum siap, coba lagi sebentar."); return false; }
+  playingId = id;
+  current = playlist.findIndex(t => t.id === id);   // -1 jika bukan bagian dari playlist
+  player.loadVideoById(id);
+  saveLast(id);
+  setNow(title);
+  render();
+  return true;
+}
+function playIndex(i){
+  const t = playlist[i];
+  if(t && playVideo(t.id, t.title)) scrollActiveIntoView();
+}
+function goNext(auto){
+  if(!playlist.length) return;
+  let n;
+  if(shuffle && playlist.length > 1){
+    do{ n = Math.floor(Math.random() * playlist.length); }while(n === current);
+  }else{
+    n = current + 1;
+    if(n >= playlist.length){
+      if(repeatMode === "all" || !auto) n = 0;
+      else return;
+    }
+  }
+  playIndex(n);
+}
+function goPrev(){
+  if(!playlist.length) return;
+  if(playerReady && player.getCurrentTime && player.getCurrentTime() > 3){ player.seekTo(0); return; }
+  playIndex(current <= 0 ? playlist.length - 1 : current - 1);
+}
+function togglePlay(){
+  if(!playerReady) return;
+  const s = player.getPlayerState();
+  if(s === YT.PlayerState.PLAYING) player.pauseVideo(); else player.playVideo();
+}
+
+$("btn-play").addEventListener("click", togglePlay);
+$("btn-next").addEventListener("click", () => goNext(false));
+$("btn-prev").addEventListener("click", goPrev);
+$("btn-shuffle").addEventListener("click", function(){
+  shuffle = !shuffle;
+  this.setAttribute("aria-pressed", String(shuffle));
+});
+$("btn-repeat").addEventListener("click", function(){
+  repeatMode = repeatMode === "off" ? "all" : repeatMode === "all" ? "one" : "off";
+  this.dataset.mode = repeatMode;
+  this.setAttribute("aria-pressed", String(repeatMode !== "off"));
+  const label = {off:"mati", all:"semua", one:"satu lagu"}[repeatMode];
+  this.setAttribute("aria-label", "Ulangi: " + label);
+  this.title = "Ulangi: " + label;
+});
+
+/* ============ Tab ============ */
+const tabs = [$("tab-playlist"), $("tab-search")];
+const panels = { "tab-playlist":$("panel-playlist"), "tab-search":$("panel-search") };
+
+function selectTab(tab, focusTab){
+  tabs.forEach(t => {
+    const on = t === tab;
+    t.setAttribute("aria-selected", String(on));
+    t.tabIndex = on ? 0 : -1;
+    panels[t.id].hidden = !on;
+  });
+  if(focusTab) tab.focus();
+  if(tab.id === "tab-playlist") scrollActiveIntoView();
+  if(tab.id === "tab-search" && window.matchMedia("(pointer:fine)").matches) searchInput.focus();
+}
+tabs.forEach((t, i) => {
+  t.addEventListener("click", () => selectTab(t, false));
+  t.addEventListener("keydown", e => {
+    if(e.key === "ArrowRight" || e.key === "ArrowLeft"){
+      e.preventDefault();
+      selectTab(tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length], true);
+    }
+  });
+});
+
+/* ============ Playlist: tambah / salin / hapus ============ */
+function extractVideoId(url){
+  const m = url.trim().match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|v\/|shorts\/|live\/)|music\.youtube\.com\/watch\?(?:.*&)?v=)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+function addToPlaylist(id, title){
+  if(playlist.some(t => t.id === id)){ showToast("Video ini sudah ada di playlist."); return; }
+  deleted = deleted.filter(d => d.id !== id);
+  playlist.push({ id, title, addedAt: Date.now() });
+  if(playingId === id) current = playlist.length - 1;
+  markChanged();
+  showToast("Ditambahkan ke playlist");
+}
+
+function videoUrl(id){ return "https://www.youtube.com/watch?v=" + id; }
+async function copyText(text){
+  try{
+    if(navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  }catch(e){}
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.cssText = "position:fixed;top:-1000px;opacity:0";
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try{ ok = document.execCommand("copy"); }catch(e){}
+  ta.remove();
+  return ok;
+}
+async function copyLink(i, btn){
+  const t = playlist[i];
+  if(!t) return;
+  const ok = await copyText(videoUrl(t.id));
+  if(ok){
+    btn.classList.add("done");
+    setTimeout(() => btn.classList.remove("done"), 1500);
+    showToast("Link disalin");
+  }else{
+    showToast("Gagal menyalin. Salin manual: " + videoUrl(t.id));
+  }
+}
+
+const dialogEl = $("confirm-dialog"), cdText = $("cd-text");
+function removeAt(i){
+  const item = playlist[i];
+  if(!item) return;
+  if(typeof dialogEl.showModal !== "function"){
+    if(confirm('Hapus "' + item.title + '" dari playlist?')) doRemove(item.id);
+    return;
+  }
+  pendingRemoveId = item.id;
+  cdText.textContent = item.title;
+  dialogEl.showModal();
+}
+function doRemove(id){
+  const i = playlist.findIndex(t => t.id === id);
+  if(i < 0) return;
+  const title = playlist[i].title;
+  playlist.splice(i, 1);
+  if(i < current) current--;
+  else if(i === current) current = -1;
+  deleted = deleted.filter(d => d.id !== id);
+  deleted.push({ id, t: Date.now() });
+  markChanged();
+  showToast("Dihapus: " + title);
+}
+$("cd-cancel").addEventListener("click", () => { pendingRemoveId = null; dialogEl.close(); });
+$("cd-ok").addEventListener("click", () => {
+  const id = pendingRemoveId;
+  pendingRemoveId = null;
+  dialogEl.close();
+  if(id) doRemove(id);
+});
+dialogEl.addEventListener("click", e => { if(e.target === dialogEl) dialogEl.close(); });
+dialogEl.addEventListener("close", () => { pendingRemoveId = null; });
+
+/* ============ Pencarian ============ */
+function decodeEntities(str){
+  return new DOMParser().parseFromString(str || "", "text/html").documentElement.textContent;
+}
+async function fetchVideoTitle(id){
+  try{
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/videos?id=${id}&key=${apiKey}&part=snippet`);
+    if(r.ok){
+      const d = await r.json();
+      if(d.items && d.items.length) return d.items[0].snippet.title;
+      return null;
+    }
+  }catch(e){ console.error("Data API gagal:", e); }
+  try{
+    const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl(id))}&format=json`);
+    if(r.ok){ const d = await r.json(); return d.title || null; }
+  }catch(e){ console.error("oEmbed gagal:", e); }
+  return null;
+}
+async function fetchResults(q, pageToken){
+  // Link YouTube ditempel: tampilkan video itu saja (hemat kuota)
+  const linkId = !pageToken && extractVideoId(q);
+  if(linkId){
+    const title = await fetchVideoTitle(linkId);
+    if(!title) throw new Error("Video tidak ditemukan atau tidak bisa diakses.");
+    return { items:[{ id:linkId, title, channel:"" }], next:null };
+  }
+
+  const params = new URLSearchParams({
+    part:"snippet", type:"video", maxResults:"15", videoEmbeddable:"true", q, key:apiKey
+  });
+  if(pageToken) params.set("pageToken", pageToken);
+
+  let res;
+  try{ res = await fetch("https://www.googleapis.com/youtube/v3/search?" + params); }
+  catch(e){ throw new Error("Tidak bisa terhubung ke YouTube. Cek koneksi internet."); }
+
+  const data = await res.json().catch(() => null);
+  if(!res.ok){
+    const reason = data && data.error && data.error.errors && data.error.errors[0] && data.error.errors[0].reason;
+    if(reason === "quotaExceeded") throw new Error("Kuota pencarian YouTube API hari ini sudah habis. Coba lagi besok.");
+    const msg = data && data.error && data.error.message;
+    throw new Error("Pencarian gagal" + (msg ? ": " + decodeEntities(msg) : "."));
+  }
+  const items = (data.items || [])
+    .filter(it => it.id && ID_RE.test(it.id.videoId || ""))
+    .map(it => ({
+      id: it.id.videoId,
+      title: decodeEntities(it.snippet.title),
+      channel: decodeEntities(it.snippet.channelTitle)
+    }));
+  return { items, next:data.nextPageToken || null };
+}
+
+async function runSearch(more){
+  if(searching) return;
+  const q = more ? lastQuery : searchInput.value.trim();
+  if(!q){ setSearchStatus("Ketik kata kunci atau tempel link YouTube.", "error"); return; }
+
+  searching = true;
+  searchBtn.disabled = true; searchBtn.textContent = "Mencari…";
+  moreBtn.disabled = true;
+  setSearchStatus(more ? "" : "Mencari…");
+
+  try{
+    const { items, next } = await fetchResults(q, more ? nextToken : null);
+    if(more){
+      const seen = new Set(results.map(r => r.id));
+      results = results.concat(items.filter(r => !seen.has(r.id)));
+    }else{
+      results = items;
+      resultsEl.scrollTop = 0;
+    }
+    lastQuery = q;
+    nextToken = next;
+    setSearchStatus("");
+  }catch(err){
+    setSearchStatus(err.message, "error");
+  }finally{
+    searching = false;
+    searchBtn.disabled = false; searchBtn.textContent = "Cari";
+    moreBtn.disabled = false;
+    renderResults();
+  }
+}
+searchForm.addEventListener("submit", e => { e.preventDefault(); runSearch(false); });
+moreBtn.addEventListener("click", () => runSearch(true));
+
+function setSearchStatus(msg, kind){
+  searchStatus.textContent = msg;
+  searchStatus.className = "status" + (kind ? " " + kind : "");
+}
+
+/* ============ Sinkronisasi JSONBin ============ */
+const JB_API = "https://api.jsonbin.io/v3";
+let hashImported = false;
+// Link setup: https://situs-kamu/#bin=ID&key=KEY&type=access  -> disimpan di perangkat, lalu hash dihapus dari URL
+function importCfgFromHash(){
+  try{
+    if(!location.hash || location.hash.length < 6) return;
+    const p = new URLSearchParams(location.hash.slice(1));
+    const binId = p.get("bin"), key = p.get("key");
+    if(!binId || !key) return;
+    localStorage.setItem("ytp_sync", JSON.stringify({ binId, key, keyType:p.get("type") === "master" ? "master" : "access" }));
+    localStorage.removeItem("ytp_sync_off");
+    hashImported = true;
+    history.replaceState(null, "", location.pathname + location.search);
+  }catch(e){}
+}
+let syncCfg = (importCfgFromHash(), loadSyncCfg());   // { binId, key, keyType: "access" | "master" }
+let syncing = false, syncQueued = false, pushTimer = null;
+let lastSync = null, syncError = null, lastPull = 0;
+
+function loadSyncCfg(){
+  try{
+    const c = JSON.parse(localStorage.getItem("ytp_sync"));
+    if(c && c.binId && c.key) return c;
+    // tanpa data tersimpan: pakai DEFAULT_SYNC, kecuali pengguna pernah memutuskan sinkronisasi
+    if(!localStorage.getItem("ytp_sync_off") && DEFAULT_SYNC.binId && DEFAULT_SYNC.key) return Object.assign({}, DEFAULT_SYNC);
+  }catch(e){}
+  return null;
+}
+function saveSyncCfg(){
+  try{
+    if(syncCfg){
+      localStorage.setItem("ytp_sync", JSON.stringify(syncCfg));
+      localStorage.removeItem("ytp_sync_off");
+    }else{
+      localStorage.removeItem("ytp_sync");
+      localStorage.setItem("ytp_sync_off", "1");
+    }
+  }catch(e){}
+}
+
+/*MERGE-START*/
+function sanitizeRemote(r){
+  r = r && typeof r === "object" ? r : {};
+  const pl = (Array.isArray(r.playlist) ? r.playlist : [])
+    .filter(x => x && typeof x.id === "string" && ID_RE.test(x.id) && typeof x.title === "string")
+    .map(x => ({ id:x.id, title:x.title, addedAt:Number(x.addedAt) || 0 }));
+  const del = (Array.isArray(r.deleted) ? r.deleted : [])
+    .filter(x => x && typeof x.id === "string" && ID_RE.test(x.id))
+    .map(x => ({ id:x.id, t:Number(x.t) || 0 }));
+  return { playlist:pl, deleted:del };
+}
+function sortPl(arr){
+  return arr.slice().sort((a, b) => (a.addedAt - b.addedAt) || a.id.localeCompare(b.id));
+}
+// Gabungkan data lokal & remote berdasarkan id video.
+// Video hilang hanya jika penanda hapusnya lebih baru daripada waktu ditambahkan.
+function mergeData(local, remote){
+  const tomb = new Map();
+  local.deleted.concat(remote.deleted).forEach(d => {
+    if((tomb.get(d.id) || 0) < d.t) tomb.set(d.id, d.t);
+  });
+  const items = new Map();
+  remote.playlist.concat(local.playlist).forEach(it => {
+    const prev = items.get(it.id);
+    if(!prev || it.addedAt > prev.addedAt) items.set(it.id, it);
+  });
+  const pl = [];
+  items.forEach(it => { if(!((tomb.get(it.id) || 0) > it.addedAt)) pl.push(it); });
+  const live = new Set(pl.map(x => x.id));
+  const cutoff = Date.now() - 60 * 86400000;   // penanda hapus > 60 hari dibuang
+  const del = [];
+  tomb.forEach((t, id) => { if(t > cutoff && !live.has(id)) del.push({ id, t }); });
+  del.sort((a, b) => a.id.localeCompare(b.id));
+  return { playlist:sortPl(pl), deleted:del };
+}
+function normalize(d){
+  return JSON.stringify([
+    sortPl(d.playlist).map(x => [x.id, x.title, x.addedAt]),
+    d.deleted.slice().sort((a, b) => a.id.localeCompare(b.id)).map(x => [x.id, x.t])
+  ]);
+}
+/*MERGE-END*/
+
+function authHeaders(cfg){
+  return { [cfg.keyType === "master" ? "X-Master-Key" : "X-Access-Key"]: cfg.key };
+}
+function describeHttp(status, data){
+  const msg = data && data.message ? " — " + data.message : "";
+  if(status === 401) return "Key ditolak (401). Cek key dan jenis key-nya." + msg;
+  if(status === 403) return "Akses ditolak (403). Pastikan key punya izin Read & Update untuk bin ini." + msg;
+  if(status === 404) return "Bin tidak ditemukan (404). Cek Bin ID." + msg;
+  if(status === 429) return "Terlalu banyak permintaan atau kuota JSONBin habis (429)." + msg;
+  return "JSONBin error " + status + "." + msg;
+}
+async function remoteGet(cfg){
+  let res;
+  try{
+    res = await fetch(`${JB_API}/b/${encodeURIComponent(cfg.binId)}/latest`, { headers:authHeaders(cfg), cache:"no-store" });
+  }catch(e){ throw new Error("Tidak bisa terhubung ke JSONBin. Cek koneksi internet."); }
+  const data = await res.json().catch(() => null);
+  if(!res.ok) throw new Error(describeHttp(res.status, data));
+  return sanitizeRemote(data && data.record !== undefined ? data.record : data);
+}
+async function remotePut(cfg, body){
+  let res;
+  try{
+    res = await fetch(`${JB_API}/b/${encodeURIComponent(cfg.binId)}`, {
+      method:"PUT",
+      headers:Object.assign({ "Content-Type":"application/json" }, authHeaders(cfg)),
+      body:JSON.stringify(body)
+    });
+  }catch(e){ throw new Error("Tidak bisa terhubung ke JSONBin. Cek koneksi internet."); }
+  if(!res.ok){
+    const data = await res.json().catch(() => null);
+    throw new Error(describeHttp(res.status, data));
+  }
+}
+
+function applyMerged(m){
+  playlist = m.playlist;
+  deleted = m.deleted;
+  current = playlist.findIndex(t => t.id === playingId);
+  savePlaylist(); saveDeleted();
+  render();
+}
+
+// Alur aman: selalu BACA dulu, gabungkan, baru tulis. Jika membaca gagal, tidak ada yang ditulis.
+async function syncNow(cfgOverride){
+  const cfg = cfgOverride || syncCfg;
+  if(!cfg) return;
+  if(syncing){
+    if(cfgOverride) throw new Error("Sedang menyinkronkan, coba lagi sebentar.");
+    syncQueued = true; return;
+  }
+  if(!cfgOverride && !navigator.onLine){ setSyncUI("offline"); return; }
+
+  syncing = true; lastPull = Date.now();
+  setSyncUI("syncing");
+  try{
+    const remote = await remoteGet(cfg);
+    const merged = mergeData({ playlist, deleted }, remote);
+    applyMerged(merged);
+    if(normalize(remote) !== normalize(merged)){
+      await remotePut(cfg, { playlist:merged.playlist, deleted:merged.deleted, updatedAt:Date.now() });
+    }
+    if(cfgOverride){ syncCfg = cfgOverride; saveSyncCfg(); }
+    lastSync = Date.now(); syncError = null;
+    setSyncUI("ok");
+  }catch(err){
+    if(cfgOverride){
+      syncError = null;
+      setSyncUI(syncCfg ? "ok" : "off");
+      throw err;
+    }
+    syncError = err.message;
+    setSyncUI(navigator.onLine ? "error" : "offline");
+  }finally{
+    syncing = false;
+    if(syncQueued){ syncQueued = false; schedulePush(300); }
+  }
+}
+function schedulePush(delay){
+  if(!syncCfg) return;
+  if(syncing){ syncQueued = true; return; }
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { pushTimer = null; syncNow(); }, delay == null ? 1500 : delay);
+}
+
+/* ---- UI sinkronisasi ---- */
+function fmtTime(ts){ return new Date(ts).toLocaleTimeString([], { hour:"2-digit", minute:"2-digit" }); }
+function setSyncUI(state){
+  const chip = $("sync-chip");
+  chip.dataset.state = state;
+  $("sync-label").textContent = {
+    off:"Sinkron mati",
+    syncing:"Menyinkronkan…",
+    ok:"Tersinkron" + (lastSync ? " · " + fmtTime(lastSync) : ""),
+    error:"Gagal sinkron",
+    offline:"Offline"
+  }[state];
+  updateSyncDialogStatus();
+}
+function setSdStatus(msg, isError){
+  const el = $("sd-status");
+  el.textContent = msg;
+  el.className = "sd-status" + (isError ? " error" : "");
+}
+function updateSyncDialogStatus(){
+  if(syncError) setSdStatus(syncError, true);
+  else if(syncCfg) setSdStatus(lastSync ? "Terhubung. Terakhir sinkron " + fmtTime(lastSync) + "." : "Terhubung.");
+  else setSdStatus("Belum terhubung.");
+}
+
+const syncDialog = $("sync-dialog");
+$("sync-chip").addEventListener("click", () => {
+  $("sd-bin").value = syncCfg ? syncCfg.binId : "";
+  $("sd-key").value = syncCfg ? syncCfg.key : "";
+  $("sd-type").value = syncCfg ? syncCfg.keyType : "access";
+  $("sd-disconnect").hidden = !syncCfg;
+  updateSyncDialogStatus();
+  syncDialog.showModal();
+});
+$("sd-close").addEventListener("click", () => syncDialog.close());
+
+$("sd-save").addEventListener("click", async () => {
+  const btn = $("sd-save");
+  const cfg = {
+    binId:$("sd-bin").value.trim(),
+    key:$("sd-key").value.trim(),
+    keyType:$("sd-type").value
+  };
+  if(!cfg.binId || !cfg.key){ setSdStatus("Isi Bin ID dan key dulu.", true); return; }
+  btn.disabled = true; btn.textContent = "Menghubungkan…";
+  try{
+    await syncNow(cfg);
+    syncDialog.close();
+    showToast("Tersambung. Playlist disinkronkan.");
+  }catch(err){
+    setSdStatus(err.message, true);
+  }finally{
+    btn.disabled = false; btn.textContent = "Simpan & sinkron";
+  }
+});
+$("sd-disconnect").addEventListener("click", () => {
+  syncCfg = null; saveSyncCfg();
+  lastSync = null; syncError = null;
+  clearTimeout(pushTimer);
+  setSyncUI("off");
+  syncDialog.close();
+  showToast("Sinkronisasi diputus. Data di perangkat ini tetap ada.");
+});
+
+/* ---- Cadangan manual ---- */
+$("sd-export").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ playlist, deleted, exportedAt:Date.now() }, null, 2)], { type:"application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "playlist-backup.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+$("sd-link").addEventListener("click", async () => {
+  if(!syncCfg){ setSdStatus("Hubungkan dulu, baru salin link setup.", true); return; }
+  const p = new URLSearchParams({ bin:syncCfg.binId, key:syncCfg.key, type:syncCfg.keyType });
+  const url = location.href.split("#")[0] + "#" + p.toString();
+  const ok = await copyText(url);
+  showToast(ok ? "Link setup disalin. Berisi key, jangan dibagikan ke orang lain." : "Gagal menyalin link.");
+});
+$("sd-import").addEventListener("click", () => $("sd-file").click());
+$("sd-file").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if(!f) return;
+  try{
+    const data = sanitizeRemote(JSON.parse(await f.text()));
+    const have = new Set(playlist.map(x => x.id));
+    const base = Date.now();
+    let added = 0;
+    data.playlist.forEach(it => {
+      if(have.has(it.id)) return;
+      deleted = deleted.filter(d => d.id !== it.id);
+      playlist.push({ id:it.id, title:it.title, addedAt:base + added });
+      added++;
+    });
+    if(added) markChanged();
+    showToast(added ? added + " video diimpor." : "Tidak ada video baru di file itu.");
+  }catch(err){
+    showToast("File JSON tidak valid.");
+  }
+});
+
+/* ============ Render ============ */
+function render(){ renderPlaylist(); renderResults(); }
+
+function makeThumb(id){
+  const thumb = document.createElement("span");
+  thumb.className = "thumb";
+  const img = document.createElement("img");
+  img.src = `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+  img.alt = "";
+  img.loading = "lazy";
+  thumb.appendChild(img);
+  const eq = document.createElement("span");
+  eq.className = "eq";
+  eq.setAttribute("aria-hidden", "true");
+  eq.innerHTML = "<i></i><i></i><i></i>";
+  thumb.appendChild(eq);
+  return thumb;
+}
+function makeMeta(title, channel){
+  const meta = document.createElement("span");
+  meta.className = "meta";
+  const t = document.createElement("span");
+  t.className = "title";
+  t.textContent = title;
+  meta.appendChild(t);
+  if(channel){
+    const c = document.createElement("span");
+    c.className = "channel";
+    c.textContent = channel;
+    meta.appendChild(c);
+  }
+  return meta;
+}
+
+function renderPlaylist(){
+  const keep = listEl.scrollTop;
+  listEl.textContent = "";
+  countEl.textContent = playlist.length;
+
+  if(!playlist.length){
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "Playlist masih kosong. Buka tab Cari video untuk menambahkan.";
+    listEl.appendChild(li);
+    return;
+  }
+
+  playlist.forEach((t, i) => {
+    const li = document.createElement("li");
+    li.className = "item" + (i === current ? " active" : "");
+
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "track";
+    play.setAttribute("aria-label", "Putar " + t.title);
+    if(i === current) play.setAttribute("aria-current", "true");
+    play.addEventListener("click", () => playIndex(i));
+    play.append(makeThumb(t.id), makeMeta(t.title));
+
+    const cp = document.createElement("button");
+    cp.type = "button";
+    cp.className = "copy";
+    cp.setAttribute("aria-label", "Salin link " + t.title);
+    cp.title = "Salin link";
+    cp.innerHTML = '<svg class="i-copy" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg><svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>';
+    cp.addEventListener("click", ev => { ev.stopPropagation(); copyLink(i, cp); });
+
+    const rm = document.createElement("button");
+    rm.type = "button";
+    rm.className = "remove";
+    rm.setAttribute("aria-label", "Hapus " + t.title);
+    rm.title = "Hapus";
+    rm.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.3 5.7 12 12l6.3 6.3-1.4 1.4L10.6 13.4 4.3 19.7 2.9 18.3 9.2 12 2.9 5.7 4.3 4.3l6.3 6.3 6.3-6.3z"/></svg>';
+    rm.addEventListener("click", ev => { ev.stopPropagation(); removeAt(i); });
+
+    li.append(play, cp, rm);
+    listEl.appendChild(li);
+  });
+  listEl.scrollTop = keep;
+}
+function scrollActiveIntoView(){
+  const active = listEl.querySelector(".item.active");
+  if(active && !panels["tab-playlist"].hidden) active.scrollIntoView({block:"nearest"});
+}
+
+function renderResults(){
+  const keep = resultsEl.scrollTop;
+  resultsEl.textContent = "";
+  moreBtn.hidden = !nextToken;
+
+  if(!results.length){
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = lastQuery
+      ? "Tidak ada hasil untuk “" + lastQuery + "”."
+      : "Cari lagu, video, atau tempel link YouTube. Klik hasilnya untuk memutar.";
+    resultsEl.appendChild(li);
+    return;
+  }
+
+  results.forEach(r => {
+    const inList = playlist.some(t => t.id === r.id);
+    const li = document.createElement("li");
+    li.className = "item" + (r.id === playingId ? " active" : "");
+
+    const play = document.createElement("button");
+    play.type = "button";
+    play.className = "track";
+    play.setAttribute("aria-label", "Putar " + r.title);
+    if(r.id === playingId) play.setAttribute("aria-current", "true");
+    play.addEventListener("click", () => {
+      if(playVideo(r.id, r.title)){
+        const frame = document.querySelector(".frame");
+        if(frame) frame.scrollIntoView({block:"nearest"});  // pastikan pemutar terlihat
+      }
+    });
+    play.append(makeThumb(r.id), makeMeta(r.title, r.channel));
+
+    const add = document.createElement("button");
+    add.type = "button";
+    add.className = "add-btn";
+    add.disabled = inList;
+    add.title = inList ? "Sudah di playlist" : "Tambah ke playlist";
+    add.setAttribute("aria-label", (inList ? "Sudah di playlist: " : "Tambah ke playlist: ") + r.title);
+    add.innerHTML = '<svg class="i-plus" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg><svg class="i-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg><span class="add-label">' + (inList ? "Tersimpan" : "Tambah") + '</span>';
+    add.addEventListener("click", ev => { ev.stopPropagation(); addToPlaylist(r.id, r.title); });
+
+    li.append(play, add);
+    resultsEl.appendChild(li);
+  });
+  resultsEl.scrollTop = keep;
+}
+
+/* ============ Util UI ============ */
+function setNow(text){
+  nowTitle.textContent = text || "Siap memutar";
+  document.title = text ? text + " · Playlist" : "YouTube Playlist Player";
+}
+function showToast(text){
+  toastText.textContent = text;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3500);
+}
+
+/* Tampilkan daftar walau API YouTube gagal dimuat */
+render();
+
+/* Mulai sinkronisasi bila sudah dikonfigurasi */
+setSyncUI(syncCfg ? "ok" : "off");
+if(hashImported) showToast("Tersambung dari link setup.");
+if(syncCfg) syncNow();
+document.addEventListener("visibilitychange", () => {
+  if(!document.hidden && syncCfg && Date.now() - lastPull > 60000) syncNow();
+});
+window.addEventListener("online", () => { if(syncCfg) syncNow(); });
+window.addEventListener("offline", () => { if(syncCfg) setSyncUI("offline"); });
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
